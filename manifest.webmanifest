@@ -1,0 +1,14 @@
+{
+  "name": "ScoreWind 歌譜庫",
+  "short_name": "ScoreWind",
+  "description": "離線歌譜閱讀及拼音分類",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f4",
+  "theme_color": "#123d3c",
+  "icons": [
+    {"src": "./icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

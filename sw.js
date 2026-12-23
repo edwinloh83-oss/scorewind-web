@@ -1,4 +1,4 @@
-const CACHE='scorewind-shell-v2-'+self.registration.scope;
+const CACHE='scorewind-shell-v3-'+self.registration.scope;
 const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./pdf.mjs','./pdf.worker.mjs'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting()));

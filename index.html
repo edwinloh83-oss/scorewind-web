@@ -67,6 +67,11 @@ input[type=search]{flex:1;min-width:180px}.layout{display:grid;grid-template-col
 .empty{padding:32px;text-align:center;color:#55706c}.badge{background:#e0efeb;border-radius:30px;padding:3px 9px}
 dialog{border:1px solid #b4c9c5;border-radius:16px;width:min(440px,92%);color:#173332}dialog::backdrop{background:#183b3766}
 dialog label{display:block;margin:12px 0}dialog input{width:100%}.status{min-height:24px;color:#00685d}
+#catalogDialog{width:min(820px,94%);max-height:90vh;overflow:auto}
+.catalog-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin:14px 0}
+.catalog-card{border:1px solid #d6e2df;border-radius:12px;padding:14px;background:#f7faf9}
+.catalog-card h3{margin:0}.catalog-card .row{margin-top:10px;gap:7px}
+.catalog-card button,.catalog-card a{font-size:14px}.catalog-card a{color:#00685d}
 @media(max-width:720px){main{padding:14px}.layout{grid-template-columns:1fr}.list{max-height:37vh}.viewer{height:62vh}}
 </style>
 </head>
@@ -81,6 +86,7 @@ dialog label{display:block;margin:12px 0}dialog input{width:100%}.status{min-hei
 <button id="portable">匯出可攜式 HTML</button>
 <button id="install" hidden>加入手機主畫面</button>
 <button id="setlistButton">演出歌單</button>
+<button id="catalogButton">90年代選曲</button>
 <button id="stageButton" class="primary">▶ 演出模式</button>
 <label class="pick">還原備份<input id="restore" type="file" accept=".json,application/json" hidden></label>
 </div>
@@ -113,6 +119,15 @@ dialog label{display:block;margin:12px 0}dialog input{width:100%}.status{min-hei
 <div class="row" style="margin:8px 0"><select id="setChoice" style="flex:1;min-width:0"></select><button id="setAdd">加入</button></div>
 <div id="setRows" style="max-height:40vh;overflow:auto"></div>
 <div class="row"><button id="setClose">完成</button><button id="setStart" class="primary">開始演出</button></div>
+</dialog>
+<dialog id="catalogDialog">
+<div class="row"><h2 style="flex:1;margin:0">90年代選曲</h2><button id="catalogClose">關閉</button></div>
+<p class="muted">精選歌名及樂譜來源。選擇自己持有嘅歌譜匯入後，就可以加入演出歌單。外部樂譜可能需要購買。</p>
+<div class="row"><input id="catalogSearch" type="search" placeholder="搜尋歌名或歌手" style="flex:1;min-width:120px">
+<select id="catalogLanguage" aria-label="語言"><option value="">全部語言</option><option>粵語</option><option>國語</option><option>英文</option></select></div>
+<div id="catalogGrid" class="catalog-grid"></div>
+<p id="catalogStatus" class="status" role="status"></p>
+<input id="catalogFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.tab,.cho,.chopro,.chordpro" hidden>
 </dialog>
 <section id="stage" class="stage" hidden aria-label="演出模式">
   <div class="stage-head"><strong id="stageTitle">演出模式</strong><span id="stageNumber"></span>
@@ -304,6 +319,9 @@ $('portable').onclick=async()=>{
     root.querySelector('#original').removeAttribute('href');root.querySelector('#original').hidden=true;
     root.querySelector('#editor').removeAttribute('open');
     root.querySelector('#setlistDialog').removeAttribute('open');
+    root.querySelector('#catalogDialog').removeAttribute('open');
+    root.querySelector('#catalogGrid').replaceChildren();
+    root.querySelector('#catalogStatus').textContent='';
     root.querySelector('#stage').hidden=true;
     root.querySelector('#stagePages').replaceChildren();
     const url=URL.createObjectURL(new Blob(['<!doctype html>\n',root.outerHTML],{type:'text/html;charset=utf-8'}));
@@ -336,7 +354,7 @@ $('restore').onchange=async e=>{
     notify('已還原 '+n+' 份，現有歌譜已保留');render();
   }catch(err){notify('還原失敗：'+err.message);render();}
 };
-init().catch(e=>notify('無法開啟本機歌譜庫，請使用支援 IndexedDB 嘅瀏覽器。'+e.message));
+const libraryReady=init().catch(e=>{notify('無法開啟本機歌譜庫，請使用支援 IndexedDB 嘅瀏覽器。'+e.message);throw e;});
 if(location.protocol==='https:'||location.hostname==='localhost'){
   const manifest=document.createElement('link');
   manifest.rel='manifest';manifest.href='./manifest.webmanifest';document.head.append(manifest);
@@ -365,6 +383,11 @@ if(location.protocol==='https:'||location.hostname==='localhost'){
   function save(){try{localStorage.setItem(storageKey,JSON.stringify(setlist));}catch{}}
   function valid(){return setlist.filter(id=>songs.some(s=>s.id===id));}
   function restoreSetlist(ids){if(!Array.isArray(ids))return;setlist=[...new Set(ids)];save();}
+  function addToSetlist(id){
+    if(!songs.some(s=>s.id===id))return false;
+    if(!setlist.includes(id)){setlist.push(id);save();}
+    return true;
+  }
   function updateChoices(){
     const q=romanize($('setSearch').value);
     const choices=songs.filter(s=>!setlist.includes(s.id)&&
@@ -530,7 +553,73 @@ if(location.protocol==='https:'||location.hostname==='localhost'){
     else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle();}
     else if(e.key==='Escape')close();
   });
-  window.ScoreStage={getSetlist:()=>valid(),restoreSetlist};
+  window.ScoreStage={getSetlist:()=>valid(),restoreSetlist,addToSetlist};
+})();
+
+</script>
+<script>
+(()=>{
+  const catalog=[
+    ['海闊天空','Beyond','粵語','https://www.mymusic5.com/zh-hant/video/64339','結他'],
+    ['光輝歲月','Beyond','粵語','https://www.mymusic5.com/ericmusic1437/23107','結他'],
+    ['灰色軌跡','Beyond','粵語','https://www.mymusic5.com/zh-hant/video/42004','鋼琴'],
+    ['友情歲月','鄭伊健','粵語','https://www.mymusic5.com/h7860118/222981','鋼琴'],
+    ['吻別','張學友','國語','https://www.musicnotes.com/sheetmusic/my-sheet-music-transcriptions/wen-bie-the-goodbye-kiss/MN0246150','鋼琴／人聲／結他'],
+    ['朋友','周華健','國語','https://www.mymusic5.com/pichia/252723','鋼琴'],
+    ['愛如潮水','張信哲','國語','https://www.mymusic5.com/video/254223','鋼琴'],
+    ['容易受傷的女人','王菲','國語','https://www.mymusic5.com/dogemusic/234263','鋼琴'],
+    ['Tears in Heaven','Eric Clapton','英文','https://www.musicnotes.com/sheetmusic/eric-clapton/tears-in-heaven/MN0037129','結他 TAB'],
+    ['Wonderwall','Oasis','英文','https://www.musicnotes.com/sheetmusic/wonderwall/16482','多種版本'],
+    ['More Than Words','Extreme','英文','https://www.musicnotes.com/sheetmusic/more-than-words/598','多種版本'],
+    ['My Heart Will Go On','Celine Dion','英文','https://www.musicnotes.com/sheetmusic/celine-dion/my-heart-will-go-on/MN0067060','鋼琴／人聲／結他']
+  ].map(([title,artist,language,url,arrangement])=>({title,artist,language,url,arrangement}));
+  let pending=null;
+  const normalize=s=>String(s).toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
+  const match=entry=>songs.find(s=>normalize(s.title)===normalize(entry.title));
+  function draw(){
+    const q=normalize($('catalogSearch').value),lang=$('catalogLanguage').value;
+    const grid=$('catalogGrid');grid.replaceChildren();
+    const items=catalog.filter(e=>(!lang||e.language===lang)&&
+      (!q||[e.title,e.artist,romanize(e.title)].some(v=>normalize(v).includes(q))));
+    for(const e of items){
+      const card=document.createElement('article');card.className='catalog-card';
+      const title=document.createElement('h3');title.textContent=e.title;
+      const detail=document.createElement('p');detail.className='muted';detail.textContent=e.artist+' · '+e.language+' · '+e.arrangement;
+      const row=document.createElement('div');row.className='row';
+      const link=document.createElement('a');link.href=e.url;link.target='_blank';link.rel='noopener';link.textContent='查看樂譜 ↗';row.append(link);
+      const existing=match(e),button=document.createElement('button');
+      button.textContent=existing?'加入演出歌單':'選擇已有歌譜';
+      button.onclick=()=>{
+        if(existing){
+          window.ScoreStage.addToSetlist(existing.id);
+          $('catalogStatus').textContent='已加入演出歌單：'+e.title;
+        }else{
+          pending=e;$('catalogFile').click();
+        }
+      };
+      row.append(button);card.append(title,detail,row);grid.append(card);
+    }
+    if(!items.length){const p=document.createElement('p');p.className='muted';p.textContent='搵唔到符合嘅歌曲。';grid.append(p);}
+  }
+  $('catalogButton').onclick=async()=>{
+    await libraryReady;$('catalogSearch').value='';$('catalogLanguage').value='';
+    $('catalogStatus').textContent='';draw();$('catalogDialog').showModal();
+  };
+  $('catalogClose').onclick=()=>$('catalogDialog').close();
+  $('catalogSearch').oninput=draw;$('catalogLanguage').onchange=draw;
+  $('catalogFile').onchange=async e=>{
+    const f=e.target.files[0],entry=pending;e.target.value='';pending=null;
+    if(!f||!entry)return;
+    try{
+      await libraryReady;
+      const s={id:newId(),name:f.name,title:entry.title,sort:romanize(entry.title),
+        category:'90年代 · '+entry.language,favorite:false,blob:f};
+      await transaction('readwrite',st=>st.put(s));songs.push(s);
+      window.ScoreStage.addToSetlist(s.id);render();draw();
+      $('catalogStatus').textContent='已匯入並加入演出歌單：'+entry.title;
+      notify('已匯入：'+entry.title);
+    }catch(err){$('catalogStatus').textContent='匯入失敗：'+err.message;}
+  };
 })();
 
 </script>
